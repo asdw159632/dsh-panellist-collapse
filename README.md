@@ -13,7 +13,7 @@
 | 事 | 事实 |
 | --- | --- |
 | 面板列表是什么 | 侧栏的 `nav`（class `*_panelList`，无障碍名「全局面板」），内容是 slot `sidebar.panellist` 的 7 个面板项 |
-| 折叠条位置 | 插在**面板列表之后、工作区之前**（面板列表底边下方）。这个位置没有官方槽位，所以用 DOM 插入 + `MutationObserver` 保持（宿主重渲染后自动补回） |
+| 折叠条位置 | 作为**面板列表 nav 的最后一个子项**，位于可见面板行之后、工作区之前。这个位置没有官方槽位，所以用 DOM 插入 + `MutationObserver` 保持（宿主重渲染后自动补回）。⚠️ 不能插成 nav 的兄弟节点：0.2.2 的侧栏滚动区是 CSS Grid，兄弟节点会被自动放进 4px 滚动留白列，显示成侧栏左缘的窄条 |
 | 折叠做了什么 | **只保留列表前 `KEEP_ROWS` 行**（默认 1 行 = 只留「插件」按钮），其余行隐藏；列表容器与它的 `margin-top` 完全不动 |
 | 想只留几个按钮 | 改 `client.js` 顶部 `const KEEP_ROWS = 1;`：1 = 只留「插件」；2 = 插件 + 任务看板；3 = 再加技能中心…… 刷新页面即生效 |
 | 为什么保留 margin（关键） | `orca-link` 皮肤的动图舞台就是靠列表的 `margin-top: calc(var(--orca-stage) - 116px)` 撑出来的；用 `display:none` 会连这条 margin 一起删掉 → 动图舞台塌掉、工作区顶上去盖住动图。所以折叠只收高度，**动图位置完全不变** |
@@ -55,6 +55,7 @@ plugin_manager remove_bundle target="@local/dsh-panellist-collapse"
 1. 初版按钮放在侧栏底部扩展位 `sidebar.footer.action`——用户反馈位置不对，且离列表太远；
    而且初版用 `display:none` 折叠，把列表的 `margin-top` 一起删了，**动图舞台塌掉**。
    ⇒ 折叠改 `height:0 + overflow:hidden` 保留 margin；按钮改为插在列表与工作区之间。
+   （v4 进一步改为放进 nav 内部；见下。）
 2. `[data-slot="sidebar.panellist"]` 是**逐面板项**的座位（隐藏它只掉图标、文字还在），
    不是列表容器 → 折叠目标改用 `[class*="panelList"]`。
 3. **`nav[role="navigation"]` 匹配不到**：「navigation」是 `<nav>` 的隐式角色，元素上没有该属性
@@ -76,6 +77,7 @@ plugin_manager remove_bundle target="@local/dsh-panellist-collapse"
 | 2026-10-29 | 建立 v1：按钮挂侧栏底部扩展位，`display:none` 折叠列表。 |
 | 2026-10-29 | v2（按用户反馈）：折叠条移到「面板列表与工作区之间」；折叠改为只收高度、保留列表 `margin-top`，动图位置不再受影响；修掉 `nav[role=navigation]` 选择器失效、改用 `[class*="panelList"]`；加 `MutationObserver` 维持注入节点。实测折叠/展开/动图不动均通过。 |
 | 2026-10-29 | v3：折叠从「整列收掉」改为「**保留前 `KEEP_ROWS` 行**」——默认 1 行 = 只留「插件」按钮，调大常量即可只留少数几个按钮。实测折叠后只剩「插件」行、动图不动、工作区紧接其下。 |
+| 2026-11-29 | v4：修复 0.2.2-rc.5 下折叠条被侧栏 CSS Grid 自动放进 4px 滚动留白列、只剩侧栏左缘一条窄箭头的问题；改为把折叠条作为 nav 最后一个子项，占满列表宽度。Playwright 实测 1440/1600/1200 宽度位置正确，折叠/展开正常；1000/800/600 窄侧栏下自动隐藏。 |
 ## 7. 仓库 / 许可
 
 * GitHub：https://github.com/asdw159632/dsh-panellist-collapse

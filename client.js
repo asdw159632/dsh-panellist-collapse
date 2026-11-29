@@ -1,7 +1,13 @@
 /**
  * sidebar-panellist-collapse —— 左侧栏「全局面板列表」的展开 / 收起控制。
  *
- * 位置：折叠条插在面板列表之后、工作区之前，是一条很薄的条。
+ * 位置：折叠条作为面板列表 nav 的最后一个子项，位于可见面板行之后、
+ *   工作区之前，是一条很薄的条。
+ *
+ *   不能把折叠条插成 nav 的兄弟节点：宿主侧栏滚动区（0.2.2-rc.5）是
+ *   `display:grid`，nav 只占第 2 列，兄弟节点会被自动排进第 1 列的 4px
+ *   滚动留白里，变成一个贴在侧栏左缘的窄条。放进 nav 内部才能获得列表
+ *   的完整宽度和正确纵向位置。
  * 折叠行为：**只保留列表的前 KEEP_ROWS 行**（默认 1 行 = 只留「插件」按钮），其余行隐藏；
  *   列表容器本身与它的 `margin-top` 都不动。
  *
@@ -47,8 +53,8 @@ window.__ModuleLoader__.load({
     const CSS = [
       /* 折叠：保留前 KEEP_ROWS 行、隐藏其余行；列表容器与它的 margin-top（皮肤动图舞台的
          留白）都不动，所以动图位置完全不变。 */
-      'body[data-dsh-panellist-collapsed] [class*="panelList"] > *:nth-child(n + ' + (KEEP_ROWS + 1) + '),',
-      'body[data-dsh-panellist-collapsed] [data-dsh-surface="sidebar"] nav > *:nth-child(n + ' + (KEEP_ROWS + 1) + ') {',
+      'body[data-dsh-panellist-collapsed] [class*="panelList"] > *:not(.' + ROW_CLASS + '):nth-child(n + ' + (KEEP_ROWS + 1) + '),',
+      'body[data-dsh-panellist-collapsed] [data-dsh-surface="sidebar"] nav > *:not(.' + ROW_CLASS + '):nth-child(n + ' + (KEEP_ROWS + 1) + ') {',
       '  display: none !important;',
       '}',
       /* 折叠条：高度/尺寸用内联样式，这里只放交互态。 */
@@ -76,10 +82,12 @@ window.__ModuleLoader__.load({
           return () => style.remove();
         }, 'panellist-collapse.style');
 
-        /* 3) 折叠条 DOM（插在 nav 与工作区之间；不依赖任何 slot，因为「工作区之上」没有官方槽位）。 */
+        /* 3) 折叠条 DOM：作为 nav 的最后一个子项，位于面板行与工作区之间。
+           宿主没有「列表末尾」官方槽位，所以用 DOM 维持；放进 nav 内部可避免
+           被侧栏 grid 自动放进 4px 滚动留白列。 */
         const row = document.createElement('div');
         row.className = ROW_CLASS;
-        row.style.cssText = 'display:flex;align-items:center;justify-content:center;height:22px;flex:0 0 auto;position:relative;z-index:2;';
+        row.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;height:20px;margin-top:2px;flex:0 0 auto;position:relative;z-index:2;';
 
         const button = document.createElement('button');
         button.type = 'button';
@@ -133,8 +141,13 @@ window.__ModuleLoader__.load({
             if (row.isConnected) row.remove();
             return;
           }
-          if (row.parentElement !== nav.parentElement || row.previousElementSibling !== nav) {
-            nav.insertAdjacentElement('afterend', row);
+          /* The sidebar's scroll area is a CSS grid: a row inserted as a
+             sibling of nav is auto-placed into the narrow gutter and renders
+             as a 4px sliver. Keep the toggle inside the list instead, as its
+             last child, so it sits directly below the visible panel rows and
+             participates in the list's own height. */
+          if (row.parentElement !== nav || nav.lastElementChild !== row) {
+            nav.append(row);
           }
           /* 侧栏收成窄条（rail）时列表不可见，折叠条也隐藏。 */
           row.style.display = nav.offsetWidth > 40 ? 'flex' : 'none';
