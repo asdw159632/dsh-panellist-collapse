@@ -100,6 +100,17 @@ plugin_manager remove_bundle target="@local/dsh-panellist-collapse"
 * 默认皮肤对照通过仅作用于测试标签页的皮肤 GET 响应覆写实现，不改宿主设置；结束后恢复实际皮肤。
 * 兼容边界：此为 ORCA LINK 的 `--orca-stage` 集成，不推测任意皮肤的动图高度；宿主 DOM 结构或该变量约定变化时须重新验证。
 
+### v1.0.3：控件链与磨砂层（2026-11-29）
+
+* 工作区磨砂层（`regionArea::before`：`backdrop-filter` + 半透明白底）在新版宿主里锚到了整个侧栏，
+  导致面板列表可见性丢失。舞台存在时给工作区加 `data-dsh-panellist-region-anchored`
+  （`position: relative`），磨砂层只覆盖工作区。
+* 隐藏探针把 `--orca-stage` 解析成像素；列表容器前的「新会话」行移到舞台底边，面板列表与折叠条随之下移。
+  品牌/字标行保留在顶部（皮肤设计），动图不再压住任何按钮。
+* 探针不参与布局；`rAF` 合并重算，偏差 > 1px 才写 margin；默认皮肤无标记、无 margin；
+  皮肤晚加载/切换/关闭与卸载均清理。
+* 验证：DSH 0.2.2-rc.5 真实点击 + `elementFromPoint`、展开/折叠截图、刷新保持、控制台无本插件报错。
+
 ## 7. 仓库 / 许可
 
 * GitHub：https://github.com/asdw159632/dsh-panellist-collapse

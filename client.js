@@ -28,6 +28,9 @@ window.__ModuleLoader__.load({
     const ROW_CLASS = 'dsh-panellist-collapse-row';
     const BUTTON_CLASS = 'dsh-panellist-collapse-button';
     const STAGE_ATTR = 'data-dsh-panellist-artwork-space';
+    const STACKED_ATTR = 'data-dsh-panellist-stacked';
+    const REGION_ATTR = 'data-dsh-panellist-region-anchored';
+    const PROBE_CLASS = 'dsh-panellist-stage-probe';
     const SVG_NS = 'http://www.w3.org/2000/svg';
 
     const DICTS = {
@@ -52,17 +55,19 @@ window.__ModuleLoader__.load({
 
     const CSS = [
       /* ORCA LINK exposes the artwork stage height as an inherited CSS value.
-         The old skin selector no longer reaches nav inside the new scroll grid.
-         Reserve that stage before ALL panel rows, in either fold state, without
-         inspecting/moving the skin's overlay or raising controls over the art.
-         The marker is absent for skins that do not expose --orca-stage. */
-      'body [class*="panelList"][' + STAGE_ATTR + '] {',
+         This is only the pre-measure fallback (JS then moves the row before the
+         list container down and marks the list as stacked). It keeps the panel
+         rows out of the art until the first frame is measured. */
+      'body [class*="panelList"][' + STAGE_ATTR + ']:not([' + STACKED_ATTR + ']) {',
       '  margin-top: max(0px, calc(var(--orca-stage, 116px) - 116px)) !important;',
       '}',
-      /* The old stage rule also reaches the workspace grid item on this host.
-         Move the reservation to nav instead of leaving a second blank stage. */
-      'body [class*="panelList"][' + STAGE_ATTR + '] ~ [class*="regionArea"] {',
-      '  margin-top: 0 !important;',
+      /* The skin's workspace "frost" sheet is a ::before with backdrop-filter
+         and a translucent fill, positioned absolute against the nearest
+         positioned ancestor. In this host the region is not positioned, so the
+         sheet anchored to the whole sidebar pane and painted over the panel
+         list (rows present but invisible). Anchor it to its own region. */
+      '[' + REGION_ATTR + '] {',
+      '  position: relative !important;',
       '}',
       /* 折叠：保留前 KEEP_ROWS 行、隐藏其余行；列表容器与它的 margin-top（皮肤动图舞台的
          留白）都不动，所以动图位置完全不变。 */
@@ -146,16 +151,109 @@ window.__ModuleLoader__.load({
           svgPath.setAttribute('d', collapsed ? 'M3.5 6 8 10.5 12.5 6' : 'M3.5 10 8 5.5 12.5 10');
         };
 
-        /* 4) Keep the control inside nav, and restore the skin's stage spacing
-           only while its inherited --orca-stage contract is present. */
+        /* A fixed, zero-width probe resolves the inherited --orca-stage token to
+           px without reading the skin's artwork nodes. */
+        const stageProbe = document.createElement('div');
+        stageProbe.className = PROBE_CLASS;
+        stageProbe.setAttribute('aria-hidden', 'true');
+        stageProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:var(--orca-stage,0px);visibility:hidden;pointer-events:none;';
+        document.body.append(stageProbe);
+
+        /* 4) Keep the control inside nav, and put every sidebar control below
+           the artwork stage: the row immediately above the list container
+           (New Session) is moved to the stage edge, so the panel rows, the
+           collapse toggle and any host row above them share one clean stack. */
         let observer = null;
         let skinObserver = null;
+        let paneObserver = null;
+        let observedPane = null;
         let attachedNav = null;
+        let stackedRow = null;
+        let anchoredRegion = null;
+        let syncFrame = 0;
+
+        const stageHeight = () => stageProbe.getBoundingClientRect().height;
+
+        const paneOf = (nav) => {
+          const surface = nav.closest('[data-dsh-surface="sidebar"]');
+          return surface ? surface.firstElementChild : null;
+        };
+
+        const clearStageStack = (nav) => {
+          if (stackedRow) {
+            stackedRow.style.removeProperty('margin-top');
+            stackedRow = null;
+          }
+          if (anchoredRegion) {
+            anchoredRegion.removeAttribute(REGION_ATTR);
+            anchoredRegion = null;
+          }
+          if (nav) {
+            nav.removeAttribute(STACKED_ATTR);
+            nav.removeAttribute(STAGE_ATTR);
+          }
+        };
+
+        const observePane = (pane) => {
+          if (typeof window.ResizeObserver !== 'function' || observedPane === pane) return;
+          if (paneObserver) paneObserver.disconnect();
+          observedPane = pane;
+          paneObserver = new window.ResizeObserver(() => scheduleSync());
+          paneObserver.observe(pane);
+        };
+
+        const syncStageStack = () => {
+          const nav = attachedNav;
+          if (!nav || !nav.isConnected) {
+            clearStageStack(nav);
+            return;
+          }
+          const pane = paneOf(nav);
+          const stage = stageHeight();
+          if (!pane || stage <= 0 || pane.getBoundingClientRect().width <= 40) {
+            clearStageStack(nav);
+            return;
+          }
+          let container = nav;
+          while (container.parentElement && container.parentElement !== pane) container = container.parentElement;
+          const preceding = container.parentElement === pane ? container.previousElementSibling : null;
+          if (!preceding) {
+            clearStageStack(nav);
+            return;
+          }
+          if (stackedRow && stackedRow !== preceding) {
+            stackedRow.style.removeProperty('margin-top');
+            stackedRow = null;
+          }
+          const targetTop = pane.getBoundingClientRect().top + stage;
+          const currentMargin = Number.parseFloat(window.getComputedStyle(preceding).marginTop) || 0;
+          const delta = targetTop - preceding.getBoundingClientRect().top;
+          stackedRow = preceding;
+          if (Math.abs(delta) > 1) {
+            preceding.style.marginTop = Math.max(0, Math.round(currentMargin + delta)) + 'px';
+          }
+          if (!nav.hasAttribute(STACKED_ATTR)) nav.setAttribute(STACKED_ATTR, '');
+          const region = pane.querySelector('[class*="regionArea"]');
+          if (anchoredRegion && anchoredRegion !== region) anchoredRegion.removeAttribute(REGION_ATTR);
+          anchoredRegion = region;
+          if (region && !region.hasAttribute(REGION_ATTR)) region.setAttribute(REGION_ATTR, '');
+          observePane(pane);
+        };
+
+        const scheduleSync = () => {
+          if (syncFrame) return;
+          syncFrame = window.requestAnimationFrame(() => {
+            syncFrame = 0;
+            syncStageStack();
+          });
+        };
+
         const ensureAttached = () => {
           const nav = findNav();
-          if (attachedNav && attachedNav !== nav) attachedNav.removeAttribute(STAGE_ATTR);
+          if (attachedNav && attachedNav !== nav) clearStageStack(attachedNav);
           attachedNav = nav;
           if (!nav || !nav.parentElement) {
+            clearStageStack(nav);
             if (row.isConnected) row.remove();
             return;
           }
@@ -173,6 +271,7 @@ window.__ModuleLoader__.load({
           /* 侧栏收成窄条（rail）时列表不可见，折叠条也隐藏。 */
           const display = nav.offsetWidth > 40 ? 'flex' : 'none';
           if (row.style.display !== display) row.style.display = display;
+          scheduleSync();
         };
 
         button.addEventListener('click', () => {
@@ -196,7 +295,10 @@ window.__ModuleLoader__.load({
         ctx.effect(() => () => {
           if (observer) observer.disconnect();
           if (skinObserver) skinObserver.disconnect();
-          if (attachedNav) attachedNav.removeAttribute(STAGE_ATTR);
+          if (paneObserver) paneObserver.disconnect();
+          if (syncFrame) window.cancelAnimationFrame(syncFrame);
+          clearStageStack(attachedNav);
+          stageProbe.remove();
           document.head.removeEventListener('load', ensureAttached, true);
           window.removeEventListener('resize', ensureAttached);
           unsubscribeLocale();
