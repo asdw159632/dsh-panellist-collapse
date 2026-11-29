@@ -6,6 +6,13 @@
 
 本目录是一个**本地 harness 插件 bundle**：Host 半区为空，Client 半区维护一条很薄的折叠条。
 
+> **适配版本（v1.0.1）**：本次折叠条位置修复针对 **DSH `0.2.2-rc.5`（当前桌面版）** 的侧栏
+> CSS Grid 结构验证。实现依赖宿主侧栏的 `[class*="panelList"]` / `nav` DOM 结构和
+> `.scrollArea` 的 Grid 布局；升级 DSH 后若侧栏结构变化，需要重新验证。
+>
+> 验证环境：DSH `0.2.2-rc.5` + 侧栏皮肤 `equation-sea`；Playwright Chromium 实测
+> 1440/1600/1200 宽展开/折叠正确，1000/800/600 窄侧栏自动隐藏。
+
 ---
 
 ## 1. 结论速览
