@@ -65,9 +65,14 @@ window.__ModuleLoader__.load({
          and a translucent fill, positioned absolute against the nearest
          positioned ancestor. In this host the region is not positioned, so the
          sheet anchored to the whole sidebar pane and painted over the panel
-         list (rows present but invisible). Anchor it to its own region. */
+         list (rows present but invisible). Anchor it to its own region.
+         The skin also adds a stage-sized margin-top here (meant for a layout
+         whose list is pushed by its own margin); our control stack already sits
+         below the stage, so that margin would become a dead band between the
+         list and the workspace. */
       '[' + REGION_ATTR + '] {',
       '  position: relative !important;',
+      '  margin-top: 0 !important;',
       '}',
       /* 折叠：保留前 KEEP_ROWS 行、隐藏其余行；列表容器与它的 margin-top（皮肤动图舞台的
          留白）都不动，所以动图位置完全不变。 */

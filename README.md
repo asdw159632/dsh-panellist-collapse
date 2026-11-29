@@ -111,6 +111,12 @@ plugin_manager remove_bundle target="@local/dsh-panellist-collapse"
   皮肤晚加载/切换/关闭与卸载均清理。
 * 验证：DSH 0.2.2-rc.5 真实点击 + `elementFromPoint`、展开/折叠截图、刷新保持、控制台无本插件报错。
 
+### v1.0.4：去掉工作区前死区（2026-11-29）
+
+* 舞台兼容标记同时把工作区 `margin-top` 置 0：皮肤原本为「列表自己下移」预留的
+  `calc(var(--orca-stage) - 120px)` 在控件链整体下移后变成按钮与工作区之间的空白。
+* 工作区紧接折叠条下方；折叠态可直接看到工作区标题与会话列表。默认皮肤不受影响。
+
 ## 7. 仓库 / 许可
 
 * GitHub：https://github.com/asdw159632/dsh-panellist-collapse
