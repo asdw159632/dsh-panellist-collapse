@@ -9,14 +9,13 @@
  *   滚动留白里，变成一个贴在侧栏左缘的窄条。放进 nav 内部才能获得列表
  *   的完整宽度和正确纵向位置。
  * 折叠行为：**只保留列表的前 KEEP_ROWS 行**（默认 1 行 = 只留「插件」按钮），其余行隐藏；
- *   列表容器本身与它的 `margin-top` 都不动。
+ *   折叠/展开不改列表容器的留白，也不移动皮肤动图。
  *
- * 为什么不能直接 display:none 整列（重要）：
- *   orca-link 皮肤的动图舞台是靠面板列表自身的 margin-top 撑出来的
- *   （patches.css: `[data-surface=sidebar] > :first-child > nav { margin-top:
- *   calc(var(--orca-stage, 300px) - 116px) }`）。把列表（或它的 margin）去掉，动图的
- *   舞台就塌了、工作区顶上来盖住动图。所以只隐藏多余的行，容器与 margin 全部保留
- *   → 动图位置完全不变，工作区停在动图下方。
+ * ORCA LINK 的动图舞台由继承的 --orca-stage 表达。新版侧栏 Grid 下，旧皮肤
+ *   的 nav 留白选择器失效，且工作区 Grid 项会获得另一份留白。v1.0.2 将舞台留白
+ *   恢复到 nav 前、清除工作区前的重复留白，使面板和控制条都落在动图下方。
+ *   没有该 CSS 变量的皮肤不启用兼容规则；切换皮肤与插件卸载均撤销标记。
+ *   不能 display:none 整个 nav，否则会连舞台留白和展开按钮一起移除。
  *
  * 状态存在 localStorage，刷新/重启保持；文案走 Client locale（zh/en + 当前语言兜底）。
  */
@@ -28,6 +27,7 @@ window.__ModuleLoader__.load({
     const BODY_ATTR = 'data-dsh-panellist-collapsed';
     const ROW_CLASS = 'dsh-panellist-collapse-row';
     const BUTTON_CLASS = 'dsh-panellist-collapse-button';
+    const STAGE_ATTR = 'data-dsh-panellist-artwork-space';
     const SVG_NS = 'http://www.w3.org/2000/svg';
 
     const DICTS = {
@@ -51,6 +51,19 @@ window.__ModuleLoader__.load({
     const KEEP_ROWS = 1;
 
     const CSS = [
+      /* ORCA LINK exposes the artwork stage height as an inherited CSS value.
+         The old skin selector no longer reaches nav inside the new scroll grid.
+         Reserve that stage before ALL panel rows, in either fold state, without
+         inspecting/moving the skin's overlay or raising controls over the art.
+         The marker is absent for skins that do not expose --orca-stage. */
+      'body [class*="panelList"][' + STAGE_ATTR + '] {',
+      '  margin-top: max(0px, calc(var(--orca-stage, 116px) - 116px)) !important;',
+      '}',
+      /* The old stage rule also reaches the workspace grid item on this host.
+         Move the reservation to nav instead of leaving a second blank stage. */
+      'body [class*="panelList"][' + STAGE_ATTR + '] ~ [class*="regionArea"] {',
+      '  margin-top: 0 !important;',
+      '}',
       /* 折叠：保留前 KEEP_ROWS 行、隐藏其余行；列表容器与它的 margin-top（皮肤动图舞台的
          留白）都不动，所以动图位置完全不变。 */
       'body[data-dsh-panellist-collapsed] [class*="panelList"] > *:not(.' + ROW_CLASS + '):nth-child(n + ' + (KEEP_ROWS + 1) + '),',
@@ -133,14 +146,22 @@ window.__ModuleLoader__.load({
           svgPath.setAttribute('d', collapsed ? 'M3.5 6 8 10.5 12.5 6' : 'M3.5 10 8 5.5 12.5 10');
         };
 
-        /* 4) 把折叠条维持在 nav 之后；宿主重渲染后自动补回。 */
+        /* 4) Keep the control inside nav, and restore the skin's stage spacing
+           only while its inherited --orca-stage contract is present. */
         let observer = null;
+        let skinObserver = null;
+        let attachedNav = null;
         const ensureAttached = () => {
           const nav = findNav();
+          if (attachedNav && attachedNav !== nav) attachedNav.removeAttribute(STAGE_ATTR);
+          attachedNav = nav;
           if (!nav || !nav.parentElement) {
             if (row.isConnected) row.remove();
             return;
           }
+          const hasStage = Boolean(window.getComputedStyle(nav).getPropertyValue('--orca-stage').trim());
+          if (hasStage && !nav.hasAttribute(STAGE_ATTR)) nav.setAttribute(STAGE_ATTR, '');
+          else if (!hasStage && nav.hasAttribute(STAGE_ATTR)) nav.removeAttribute(STAGE_ATTR);
           /* The sidebar's scroll area is a CSS grid: a row inserted as a
              sibling of nav is auto-placed into the narrow gutter and renders
              as a 4px sliver. Keep the toggle inside the list instead, as its
@@ -150,7 +171,8 @@ window.__ModuleLoader__.load({
             nav.append(row);
           }
           /* 侧栏收成窄条（rail）时列表不可见，折叠条也隐藏。 */
-          row.style.display = nav.offsetWidth > 40 ? 'flex' : 'none';
+          const display = nav.offsetWidth > 40 ? 'flex' : 'none';
+          if (row.style.display !== display) row.style.display = display;
         };
 
         button.addEventListener('click', () => {
@@ -162,11 +184,20 @@ window.__ModuleLoader__.load({
         ensureAttached();
         observer = new MutationObserver(() => ensureAttached());
         observer.observe(document.body, { childList: true, subtree: true });
+        // A skin may arrive after this plugin or be switched without navigation.
+        // Watch only stylesheet/root lifecycle, not animated overlay attributes.
+        skinObserver = new MutationObserver(() => ensureAttached());
+        skinObserver.observe(document.head, { childList: true, subtree: true, attributes: true, characterData: true });
+        skinObserver.observe(document.documentElement, { attributes: true });
+        document.head.addEventListener('load', ensureAttached, true);
         window.addEventListener('resize', ensureAttached);
         const unsubscribeLocale = ctx.locale.subscribe(() => render());
 
         ctx.effect(() => () => {
           if (observer) observer.disconnect();
+          if (skinObserver) skinObserver.disconnect();
+          if (attachedNav) attachedNav.removeAttribute(STAGE_ATTR);
+          document.head.removeEventListener('load', ensureAttached, true);
           window.removeEventListener('resize', ensureAttached);
           unsubscribeLocale();
           row.remove();
